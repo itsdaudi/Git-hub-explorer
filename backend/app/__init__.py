@@ -1,6 +1,7 @@
 from flask import Flask, jsonify
 from flask_cors import CORS
-from werkzeug.exceptions import HTTPException   # Flask's own 4xx/5xx class
+from werkzeug.exceptions import HTTPException 
+from app.routes.user_routes import user_bp       # user endpoints blueprint# Flask's own 4xx/5xx class
 from config import Config
 
 
@@ -11,6 +12,7 @@ def create_app():
     # CORS restricted to the frontend origin only.
     # Dev runs frontend on :5173 and backend on :5000 — different origins.
     CORS(app, resources={r"/api/*": {"origins": app.config["FRONTEND_ORIGIN"]}})
+    app.register_blueprint(user_bp)
 
     # Health route — the Phase 2 smoke test.
     @app.get("/api/health")
