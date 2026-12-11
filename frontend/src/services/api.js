@@ -53,3 +53,7 @@ export function fetchReadme(owner, repo) {
     `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/readme`
   );
 }
+
+export function fetchSuggestions(query) {
+  return getEnvelope(`/search/users?q=${encodeURIComponent(query)}`);
+}
