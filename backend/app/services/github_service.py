@@ -66,3 +66,104 @@ def get_user(username: str) -> dict:
 
     return {"ok": True, "status": 200, "data": resp.json(),
             "error": None, "rate_limit": rate_limit}
+
+# GitHub returns at most 100 repos per page. We stop after 10 pages (1,000 repos)
+# so one search can never burn through the rate limit.
+PER_PAGE = 100
+MAX_PAGES = 10
+
+
+def _rate_limit(resp) -> dict:
+    """Read GitHub's rate-limit headers (same shape as in get_user)."""
+    return {
+        "limit":     resp.headers.get("X-RateLimit-Limit"),
+        "remaining": resp.headers.get("X-RateLimit-Remaining"),
+        "reset":     resp.headers.get("X-RateLimit-Reset"),
+    }
+
+
+def _error_from_response(resp, rate_limit: dict, not_found_message: str) -> dict:
+    """Turn a failed GitHub response into our standard error envelope."""
+    if resp.status_code == 404:
+        return _fail(404, not_found_message, rate_limit)
+    if resp.status_code == 403 and rate_limit["remaining"] == "0":
+        return _fail(429, "GitHub rate limit exceeded.", rate_limit)
+    if resp.status_code == 401:
+        return _fail(502, "GitHub authentication failed (check server token).", rate_limit)
+    return _fail(resp.status_code, "GitHub API error.", rate_limit)
+
+
+def _slim_repo(r: dict) -> dict:
+    """
+    Keep only the fields the UI needs. GitHub sends ~90 fields per repo;
+    with hundreds of repos that is megabytes we would send for nothing.
+    Null handling happens here, once, so the frontend can trust the shape:
+    counts default to 0, topics default to an empty list.
+    """
+    license_info = r.get("license") or {}
+    return {
+        "id": r.get("id"),
+        "name": r.get("name"),
+        "full_name": r.get("full_name"),
+        "description": r.get("description"),          # may be null: UI shows a fallback
+        "html_url": r.get("html_url"),
+        "clone_url": r.get("clone_url"),
+        "language": r.get("language"),                # may be null
+        "topics": r.get("topics") or [],
+        "stargazers_count": r.get("stargazers_count") or 0,
+        "forks_count": r.get("forks_count") or 0,
+        "open_issues_count": r.get("open_issues_count") or 0,
+        "fork": bool(r.get("fork")),
+        "archived": bool(r.get("archived")),
+        "license": license_info.get("name"),          # null when the repo has no license
+        "updated_at": r.get("updated_at"),
+    }
+
+
+def get_user_repos(username: str) -> dict:
+    """
+    Fetch ALL public repos for a user (up to MAX_PAGES * PER_PAGE).
+    Why all of them: GitHub cannot sort this endpoint by stars or forks, so the
+    complete list is needed for correct sorting and filtering in the browser.
+    Returns the standard envelope; data = { repos: [...], truncated: bool }.
+    """
+    url = f"{current_app.config['GITHUB_API_BASE']}/users/{username}/repos"
+    repos = []
+    rate_limit = {}
+    truncated = False
+
+    for page in range(1, MAX_PAGES + 1):
+        try:
+            resp = requests.get(
+                url,
+                headers=_headers(),
+                params={"per_page": PER_PAGE, "page": page},   # requests encodes these safely
+                timeout=current_app.config["REQUEST_TIMEOUT"],
+            )
+        except requests.Timeout:
+            return _fail(504, "GitHub request timed out. Please try again.", rate_limit)
+        except requests.RequestException as e:
+            return _fail(502, f"Network error: {e}", rate_limit)
+
+        rate_limit = _rate_limit(resp)
+
+        if not resp.ok:
+            return _error_from_response(resp, rate_limit, f"User '{username}' not found.")
+
+        batch = resp.json()
+        if not isinstance(batch, list):               # validate: we expect a list of repos
+            return _fail(502, "Unexpected response from GitHub.", rate_limit)
+
+        repos.extend(_slim_repo(r) for r in batch)
+
+        # GitHub tells us whether another page exists through the Link header.
+        # requests parses it into resp.links.
+        if "next" not in resp.links:
+            break
+    else:
+        # The loop used all MAX_PAGES without hitting "break": more repos exist.
+        truncated = True
+
+    return {"ok": True, "status": 200,
+            "data": {"repos": repos, "truncated": truncated},
+            "error": None, "rate_limit": rate_limit}
