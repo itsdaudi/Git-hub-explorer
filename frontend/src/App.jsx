@@ -7,6 +7,7 @@ import ProfileMeta from './components/ProfileMeta';
 import ProfileSkeleton from './components/ProfileSkeleton';
 import RepoList from './components/RepoList';
 import useSearchHistory from './hooks/useSearchHistory';
+import RateLimitBadge from './components/RateLimitBadge'; 
 import { fetchUser, fetchRepos } from './services/api';
 
 export default function App() {
@@ -52,6 +53,8 @@ export default function App() {
           onClearRecent={clearHistory}
         />
       </div>
+
+      <RateLimitBadge />
 
       <div className="mx-auto mt-8 max-w-3xl">
         {/* The message below is written by our Flask backend. */}
