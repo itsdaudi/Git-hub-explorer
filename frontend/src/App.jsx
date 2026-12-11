@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import SearchBar from './components/SearchBar';
 import ProfileHeader from './components/ProfileHeader';
+import StatsBar from './components/StatsBar';
 import { fetchUser } from './services/api';
-
 export default function App() {
   // null = nothing searched yet; a string = the username to fetch.
   const [username, setUsername] = useState(null);
@@ -13,6 +13,7 @@ export default function App() {
     queryFn: () => fetchUser(username),
     enabled: !!username,               // don't fetch until the user submits
   });
+
 
   return (
     <div className="min-h-screen bg-slate-50 p-6 dark:bg-slate-950">
@@ -35,7 +36,12 @@ export default function App() {
           </div>
         )}
 
-        {data && <ProfileHeader user={data.data} />}
+        {data && (
+          <div className="space-y-4">
+            <ProfileHeader user={data.data} />
+            <StatsBar user={data.data} />
+          </div>
+        )}
 
         {/* Day 1 only: dump the raw envelope to prove the pipeline. Removed on Day 2. */}
         {data && (
