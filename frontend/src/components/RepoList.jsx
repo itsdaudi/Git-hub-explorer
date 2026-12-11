@@ -1,28 +1,46 @@
 import { useMemo, useRef, useState } from 'react';
 import RepoCard from './RepoCard';
+import RepoFilters from './RepoFilters';
 import Pagination from './Pagination';
-import { SORT_OPTIONS, sortRepos, paginate } from '../utils/repos';
+import { SORT_OPTIONS, sortRepos, paginate, filterRepos, getLanguages } from '../utils/repos';
 
 const NO_REPOS = []; // one shared empty array, so useMemo's input doesn't change every render
+const DEFAULT_FILTERS = { keyword: '', language: '', includeForks: true };
 
 export default function RepoList({ result, isLoading, error }) {
   // Hooks first, before any early return.
   const [sortKey, setSortKey] = useState('updated');
+  const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [page, setPage] = useState(1);
   const topRef = useRef(null); // used to scroll back up after changing page
   const repos = result?.repos ?? NO_REPOS;
 
-  const sorted = useMemo(() => sortRepos(repos, sortKey), [repos, sortKey]);
+  // The pipeline: all repos -> filter -> sort -> paginate.
+  const languages = useMemo(() => getLanguages(repos), [repos]);
+  const filtered = useMemo(() => filterRepos(repos, filters), [repos, filters]);
+  const sorted = useMemo(() => sortRepos(filtered, sortKey), [filtered, sortKey]);
   const view = useMemo(() => paginate(sorted, page), [sorted, page]);
+
+  const isFiltering =
+    filters.keyword.trim() !== '' || filters.language !== '' || !filters.includeForks;
 
   function handleSortChange(e) {
     setSortKey(e.target.value);
     setPage(1); // a new order makes the old page number meaningless
   }
 
+  function handleFilterChange(patch) {
+    setFilters((prev) => ({ ...prev, ...patch })); // keep the other filters, change one
+    setPage(1); // a new result set starts at its first page
+  }
+
+  function handleClearFilters() {
+    setFilters(DEFAULT_FILTERS);
+    setPage(1);
+  }
+
   function handlePageChange(next) {
     setPage(next);
-    // Bring the top of the list into view so the user isn't left at the page bottom.
     topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
@@ -55,11 +73,16 @@ export default function RepoList({ result, isLoading, error }) {
     );
   }
 
+  // "12 of 80" while filtering, "80" (or "1000+") otherwise.
+  const countLabel = isFiltering
+    ? `${filtered.length} of ${repos.length}`
+    : `${repos.length}${result.truncated ? '+' : ''}`;
+
   return (
     <section ref={topRef} className="scroll-mt-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-          Repositories ({repos.length}{result.truncated ? '+' : ''})
+          Repositories ({countLabel})
         </h2>
 
         <div className="flex items-center gap-2">
@@ -79,17 +102,31 @@ export default function RepoList({ result, isLoading, error }) {
         </div>
       </div>
 
+      <RepoFilters
+        filters={filters}
+        languages={languages}
+        onChange={handleFilterChange}
+        onClear={handleClearFilters}
+        isFiltering={isFiltering}
+      />
+
       {result.truncated && (
         <p className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
           This account has more than 1,000 repositories. Only the first 1,000 are shown.
         </p>
       )}
 
-      <div className="space-y-4">
-        {view.items.map((repo) => (
-          <RepoCard key={repo.id} repo={repo} />
-        ))}
-      </div>
+      {filtered.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-500 dark:border-slate-700">
+          No repositories match your filters.
+        </p>
+      ) : (
+        <div className="space-y-4">
+          {view.items.map((repo) => (
+            <RepoCard key={repo.id} repo={repo} />
+          ))}
+        </div>
+      )}
 
       <Pagination page={view.page} totalPages={view.totalPages} onPageChange={handlePageChange} />
     </section>
