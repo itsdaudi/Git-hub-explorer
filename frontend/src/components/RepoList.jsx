@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import RepoCard from './RepoCard';
 import RepoFilters from './RepoFilters';
 import Pagination from './Pagination';
+import RepoModal from './RepoModal';
 import { SORT_OPTIONS, sortRepos, paginate, filterRepos, getLanguages } from '../utils/repos';
 
 const NO_REPOS = []; // one shared empty array, so useMemo's input doesn't change every render
@@ -12,6 +13,7 @@ export default function RepoList({ result, isLoading, error }) {
   const [sortKey, setSortKey] = useState('updated');
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState(null); // the repo whose modal is open
   const topRef = useRef(null); // used to scroll back up after changing page
   const repos = result?.repos ?? NO_REPOS;
 
@@ -123,12 +125,14 @@ export default function RepoList({ result, isLoading, error }) {
       ) : (
         <div className="space-y-4">
           {view.items.map((repo) => (
-            <RepoCard key={repo.id} repo={repo} />
+            <RepoCard key={repo.id} repo={repo} onSelect={setSelected} />
           ))}
         </div>
       )}
 
       <Pagination page={view.page} totalPages={view.totalPages} onPageChange={handlePageChange} />
+
+      {selected && <RepoModal repo={selected} onClose={() => setSelected(null)} />}
     </section>
   );
 }

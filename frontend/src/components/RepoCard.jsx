@@ -6,9 +6,10 @@ const badge =
 
 /**
  * One repository card.
- * @param {object} repo  a slimmed repo object from our backend
+ * @param {object} repo                    a slimmed repo object from our backend
+ * @param {(repo: object) => void} onSelect  called when "View details" is clicked
  */
-export default function RepoCard({ repo }) {
+export default function RepoCard({ repo, onSelect }) {
   const updated = formatRelativeTime(repo.updated_at);
   const topics = repo.topics.slice(0, 5); // keep the card tidy
 
@@ -64,6 +65,14 @@ export default function RepoCard({ repo }) {
           </span>
         )}
       </div>
+
+      <button
+        type="button"
+        onClick={() => onSelect(repo)}
+        className="mt-4 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+      >
+        View details
+      </button>
     </article>
   );
 }
