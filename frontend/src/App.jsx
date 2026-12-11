@@ -3,7 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 import SearchBar from './components/SearchBar';
 import ProfileHeader from './components/ProfileHeader';
 import StatsBar from './components/StatsBar';
+import ProfileMeta from './components/ProfileMeta';
+import ProfileSkeleton from './components/ProfileSkeleton';
 import { fetchUser } from './services/api';
+
 export default function App() {
   // null = nothing searched yet; a string = the username to fetch.
   const [username, setUsername] = useState(null);
@@ -13,7 +16,6 @@ export default function App() {
     queryFn: () => fetchUser(username),
     enabled: !!username,               // don't fetch until the user submits
   });
-
 
   return (
     <div className="min-h-screen bg-slate-50 p-6 dark:bg-slate-950">
@@ -36,18 +38,14 @@ export default function App() {
           </div>
         )}
 
-        {data && (
+        {isLoading && <ProfileSkeleton />}
+
+        {data?.data && (
           <div className="space-y-4">
             <ProfileHeader user={data.data} />
             <StatsBar user={data.data} />
+            <ProfileMeta user={data.data} />
           </div>
-        )}
-
-        {/* Day 1 only: dump the raw envelope to prove the pipeline. Removed on Day 2. */}
-        {data && (
-          <pre className="overflow-auto rounded-xl bg-slate-900 p-4 text-xs text-emerald-300">
-            {JSON.stringify(data, null, 2)}
-          </pre>
         )}
       </div>
     </div>
