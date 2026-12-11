@@ -36,3 +36,17 @@ export function sortRepos(repos, sortKey) {
   const compare = COMPARATORS[sortKey] ?? COMPARATORS.updated;
   return [...repos].sort((a, b) => compare(a, b) || byName(a, b));
 }
+
+export const PAGE_SIZE = 10;
+
+/**
+ * Slice one page out of a list.
+ * Returns { items, page, totalPages }. The page number is clamped into range,
+ * so asking for page 99 of a 3-page list safely gives page 3.
+ */
+export function paginate(items, page, pageSize = PAGE_SIZE) {
+  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+  const current = Math.min(Math.max(1, page), totalPages);
+  const start = (current - 1) * pageSize;
+  return { items: items.slice(start, start + pageSize), page: current, totalPages };
+}
