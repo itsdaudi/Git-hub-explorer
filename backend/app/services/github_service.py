@@ -1,4 +1,5 @@
 import requests
+import base64
 from flask import current_app
 
 
@@ -167,3 +168,61 @@ def get_user_repos(username: str) -> dict:
     return {"ok": True, "status": 200,
             "data": {"repos": repos, "truncated": truncated},
             "error": None, "rate_limit": rate_limit}
+
+# READMEs can be large. We cap what we send so one huge file can't bloat the response.
+MAX_README_CHARS = 100_000
+
+
+def get_readme(owner: str, repo: str) -> dict:
+    """
+    Fetch and decode a repository README via GET /repos/{owner}/{repo}/readme.
+    GitHub returns the file as Base64 text, so we decode it here and send the
+    browser plain text. Returns the standard envelope;
+    data = { content: str, name: str | None, truncated: bool }.
+    """
+    url = f"{current_app.config['GITHUB_API_BASE']}/repos/{owner}/{repo}/readme"
+    try:
+        resp = requests.get(
+            url,
+            headers=_headers(),
+            timeout=current_app.config["REQUEST_TIMEOUT"],
+        )
+    except requests.Timeout:
+        return _fail(504, "GitHub request timed out. Please try again.")
+    except requests.RequestException as e:
+        return _fail(502, f"Network error: {e}")
+
+    rate_limit = _rate_limit(resp)
+
+    if not resp.ok:
+        # A 404 here means "no README" (or no such repo); the UI shows a gentle notice.
+        return _error_from_response(resp, rate_limit, "This repository has no README.")
+
+    # Validate the shape before trusting it, as with every GitHub response.
+    body = resp.json()
+    if (
+        not isinstance(body, dict)
+        or body.get("encoding") != "base64"
+        or not isinstance(body.get("content"), str)
+    ):
+        return _fail(502, "Unexpected response from GitHub.", rate_limit)
+
+    try:
+        # b64decode skips the newlines GitHub inserts every 60 characters.
+        raw = base64.b64decode(body["content"])
+    except ValueError:  # binascii.Error is a subclass of ValueError
+        return _fail(502, "Could not decode the README.", rate_limit)
+
+    # errors="replace": a file with odd bytes shows a "?" instead of crashing the request.
+    text = raw.decode("utf-8", errors="replace")
+    truncated = len(text) > MAX_README_CHARS
+
+    return {
+        "ok": True, "status": 200,
+        "data": {
+            "content": text[:MAX_README_CHARS],
+            "name": body.get("name"),
+            "truncated": truncated,
+        },
+        "error": None, "rate_limit": rate_limit,
+    }
