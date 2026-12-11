@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import SearchBar from './components/SearchBar';
+import ProfileHeader from './components/ProfileHeader';
 import { fetchUser } from './services/api';
 
 export default function App() {
@@ -33,6 +34,8 @@ export default function App() {
             {error.message}
           </div>
         )}
+
+        {data && <ProfileHeader user={data.data} />}
 
         {/* Day 1 only: dump the raw envelope to prove the pipeline. Removed on Day 2. */}
         {data && (
