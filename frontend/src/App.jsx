@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import SearchBar from './components/SearchBar';
+import ProfileHeader from './components/ProfileHeader';
+import StatsBar from './components/StatsBar';
+import ProfileMeta from './components/ProfileMeta';
+import ProfileSkeleton from './components/ProfileSkeleton';
 import { fetchUser } from './services/api';
 
 export default function App() {
@@ -34,11 +38,14 @@ export default function App() {
           </div>
         )}
 
-        {/* Day 1 only: dump the raw envelope to prove the pipeline. Removed on Day 2. */}
-        {data && (
-          <pre className="overflow-auto rounded-xl bg-slate-900 p-4 text-xs text-emerald-300">
-            {JSON.stringify(data, null, 2)}
-          </pre>
+        {isLoading && <ProfileSkeleton />}
+
+        {data?.data && (
+          <div className="space-y-4">
+            <ProfileHeader user={data.data} />
+            <StatsBar user={data.data} />
+            <ProfileMeta user={data.data} />
+          </div>
         )}
       </div>
     </div>

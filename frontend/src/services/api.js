@@ -17,19 +17,25 @@ const client = axios.create({
  * friendly message our backend already wrote.
  */
 export async function fetchUser(username) {
+  let response;
   try {
-    // encodeURIComponent: never put raw user input into a URL path.
-    const { data } = await client.get(`/users/${encodeURIComponent(username)}`);
-    return data;
+    response = await client.get(`/users/${encodeURIComponent(username)}`);
   } catch (e) {
-    // For HTTP errors, our backend's JSON body is in e.response.data.
-    // If there is no response at all (server down), we fall back below.
+    // HTTP errors carry our backend's message in e.response.data.
     const body = e.response?.data;
     const err = new Error(
       body?.error || 'Could not reach the server. Please try again.'
     );
     err.status = body?.status ?? e.response?.status;
     err.rateLimit = body?.rate_limit;
-    throw err; // TanStack Query catches this and exposes it as `error`
+    throw err;
   }
+
+  // Validation: a real reply from our backend is an object with a boolean `ok`.
+  // Anything else (for example an HTML page from a misconfigured URL) is rejected.
+  const data = response.data;
+  if (!data || typeof data !== 'object' || typeof data.ok !== 'boolean') {
+    throw new Error('Unexpected response from the server.');
+  }
+  return data;
 }
