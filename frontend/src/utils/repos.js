@@ -50,3 +50,37 @@ export function paginate(items, page, pageSize = PAGE_SIZE) {
   const start = (current - 1) * pageSize;
   return { items: items.slice(start, start + pageSize), page: current, totalPages };
 }
+
+/**
+ * Distinct languages in a list, sorted A-Z, ignoring repos with no language.
+ * Feeds the language dropdown, so it only ever offers languages that exist.
+ */
+export function getLanguages(repos) {
+  const set = new Set(repos.map((r) => r.language).filter(Boolean));
+  return [...set].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
+}
+
+/**
+ * Apply the three filters. All must match for a repo to stay in the list.
+ *   keyword      : case-insensitive match on name, description, or any topic
+ *   language     : exact language name, or '' for all
+ *   includeForks : false hides repos that are forks
+ */
+export function filterRepos(repos, { keyword = '', language = '', includeForks = true } = {}) {
+  const q = keyword.trim().toLowerCase();
+
+  return repos.filter((repo) => {
+    if (!includeForks && repo.fork) return false;
+    if (language && repo.language !== language) return false;
+
+    if (q) {
+      // Join the searchable fields into one lowercase string and look for q in it.
+      const haystack = [repo.name, repo.description, ...(repo.topics ?? [])]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      if (!haystack.includes(q)) return false;
+    }
+    return true;
+  });
+}
