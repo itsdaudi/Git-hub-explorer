@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { updateRateLimit } from './rateLimitStore';
 
 // One axios instance for every backend call.
 // baseURL comes from frontend/.env (only VITE_* variables reach the browser).
@@ -19,6 +20,7 @@ async function getEnvelope(path) {
   } catch (e) {
     // HTTP errors carry our backend's message in e.response.data.
     const body = e.response?.data;
+    updateRateLimit(body?.rate_limit); // errors still report quota (a 429 matters most)
     const err = new Error(
       body?.error || 'Could not reach the server. Please try again.'
     );
@@ -33,6 +35,7 @@ async function getEnvelope(path) {
   if (!data || typeof data !== 'object' || typeof data.ok !== 'boolean') {
     throw new Error('Unexpected response from the server.');
   }
+  updateRateLimit(data.rate_limit);
   return data;
 }
 
