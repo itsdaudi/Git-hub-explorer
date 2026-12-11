@@ -44,3 +44,9 @@ export function fetchUser(username) {
 export function fetchRepos(username) {
   return getEnvelope(`/users/${encodeURIComponent(username)}/repos`);
 }
+
+export function fetchReadme(owner, repo) {
+  return getEnvelope(
+    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/readme`
+  );
+}
