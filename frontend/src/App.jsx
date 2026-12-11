@@ -1,27 +1,39 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import SearchBar from './components/SearchBar';
 import ProfileHeader from './components/ProfileHeader';
 import StatsBar from './components/StatsBar';
 import ProfileMeta from './components/ProfileMeta';
 import ProfileSkeleton from './components/ProfileSkeleton';
-import { fetchUser,fetchRepos } from './services/api';
-import ReposList from './components/RepoList';
+import RepoList from './components/RepoList';
+import useSearchHistory from './hooks/useSearchHistory';
+import { fetchUser, fetchRepos } from './services/api';
 
 export default function App() {
   // null = nothing searched yet; a string = the username to fetch.
   const [username, setUsername] = useState(null);
+  const { history, add: addToHistory, clear: clearHistory } = useSearchHistory();
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ['user', username],      // one cache entry per username
+    queryKey: ['user', username], // one cache entry per username
     queryFn: () => fetchUser(username),
-    enabled: !!username,               // don't fetch until the user submits
+    enabled: !!username, // don't fetch until the user submits
   });
+
+  // Repos load only AFTER the profile loaded successfully, so a nonexistent
+  // username shows one error box instead of two.
   const reposQuery = useQuery({
-    queryKey: ['repos', username],      // one cache entry per username
+    queryKey: ['repos', username],
     queryFn: () => fetchRepos(username),
-    enabled: !!data?.data,               // don't fetch until the user submits
+    enabled: !!data?.data,
   });
+
+  // Remember a search only once GitHub confirmed the user exists.
+  // We store GitHub's own spelling ("Octocat" rather than "octocat").
+  const login = data?.data?.login;
+  useEffect(() => {
+    if (login) addToHistory(login);
+  }, [login, addToHistory]);
 
   return (
     <div className="min-h-screen bg-slate-50 p-6 dark:bg-slate-950">
@@ -33,7 +45,12 @@ export default function App() {
       </header>
 
       <div className="flex justify-center">
-        <SearchBar onSearch={setUsername} isLoading={isLoading} />
+        <SearchBar
+          onSearch={setUsername}
+          isLoading={isLoading}
+          recent={history}
+          onClearRecent={clearHistory}
+        />
       </div>
 
       <div className="mx-auto mt-8 max-w-3xl">
@@ -53,12 +70,20 @@ export default function App() {
             <ProfileMeta user={data.data} />
           </div>
         )}
-        {data?.data && reposQuery.data?.data && (
+
+        {/* Mounted as soon as the profile exists, so RepoList can show its own
+            loading and error states. key={username} gives each user a fresh
+            RepoList, which resets sort, filters and page. */}
+        {data?.data && (
           <div className="mt-8">
-            <ReposList result={reposQuery.data.data} isLoading={reposQuery.isLoading} error={reposQuery.error} />
+            <RepoList
+              key={username}
+              result={reposQuery.data?.data}
+              isLoading={reposQuery.isLoading}
+              error={reposQuery.error}
+            />
           </div>
         )}
-
       </div>
     </div>
   );
