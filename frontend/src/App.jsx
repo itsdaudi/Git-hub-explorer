@@ -5,7 +5,8 @@ import ProfileHeader from './components/ProfileHeader';
 import StatsBar from './components/StatsBar';
 import ProfileMeta from './components/ProfileMeta';
 import ProfileSkeleton from './components/ProfileSkeleton';
-import { fetchUser } from './services/api';
+import { fetchUser,fetchRepos } from './services/api';
+import ReposList from './components/RepoList';
 
 export default function App() {
   // null = nothing searched yet; a string = the username to fetch.
@@ -15,6 +16,11 @@ export default function App() {
     queryKey: ['user', username],      // one cache entry per username
     queryFn: () => fetchUser(username),
     enabled: !!username,               // don't fetch until the user submits
+  });
+  const reposQuery = useQuery({
+    queryKey: ['repos', username],      // one cache entry per username
+    queryFn: () => fetchRepos(username),
+    enabled: !!data?.data,               // don't fetch until the user submits
   });
 
   return (
@@ -47,6 +53,12 @@ export default function App() {
             <ProfileMeta user={data.data} />
           </div>
         )}
+        {data?.data && reposQuery.data?.data && (
+          <div className="mt-8">
+            <ReposList result={reposQuery.data.data} isLoading={reposQuery.isLoading} error={reposQuery.error} />
+          </div>
+        )}
+
       </div>
     </div>
   );
