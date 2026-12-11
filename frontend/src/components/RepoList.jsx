@@ -1,8 +1,18 @@
+import { useMemo, useState } from 'react';
 import RepoCard from './RepoCard';
+import { SORT_OPTIONS, sortRepos } from '../utils/repos';
 
 const PLACEHOLDER_LIMIT = 10; // temporary: replaced by pagination in Step 4
+const NO_REPOS = []; // one shared empty array, so useMemo's input doesn't change every render
 
 export default function RepoList({ result, isLoading, error }) {
+  // Hooks first, before any early return.
+  const [sortKey, setSortKey] = useState('updated');
+  const repos = result?.repos ?? NO_REPOS;
+
+  // Re-sort only when the data or the chosen sort changes, not on every render.
+  const sorted = useMemo(() => sortRepos(repos, sortKey), [repos, sortKey]);
+
   if (isLoading) {
     return (
       <div className="space-y-4" role="status" aria-busy="true">
@@ -24,8 +34,6 @@ export default function RepoList({ result, isLoading, error }) {
 
   if (!result) return null;
 
-  const { repos, truncated } = result;
-
   if (repos.length === 0) {
     return (
       <p className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-500 dark:border-slate-700">
@@ -36,18 +44,36 @@ export default function RepoList({ result, isLoading, error }) {
 
   return (
     <section>
-      <h2 className="mb-4 text-xl font-bold text-slate-900 dark:text-white">
-        Repositories ({repos.length}{truncated ? '+' : ''})
-      </h2>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+          Repositories ({repos.length}{result.truncated ? '+' : ''})
+        </h2>
 
-      {truncated && (
+        <div className="flex items-center gap-2">
+          <label htmlFor="repo-sort" className="text-sm text-slate-500 dark:text-slate-400">
+            Sort by
+          </label>
+          <select
+            id="repo-sort"
+            value={sortKey}
+            onChange={(e) => setSortKey(e.target.value)}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          >
+            {SORT_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {result.truncated && (
         <p className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
           This account has more than 1,000 repositories. Only the first 1,000 are shown.
         </p>
       )}
 
       <div className="space-y-4">
-        {repos.slice(0, PLACEHOLDER_LIMIT).map((repo) => (
+        {sorted.slice(0, PLACEHOLDER_LIMIT).map((repo) => (
           <RepoCard key={repo.id} repo={repo} />
         ))}
       </div>
