@@ -8,18 +8,14 @@ const client = axios.create({
 });
 
 /**
- * Fetch a GitHub user through our Flask proxy.
- * Success: returns the envelope { ok, status, data, error, rate_limit }.
- * Failure: throws an Error carrying .status and .rateLimit.
- *
- * Why try/catch: axios throws on any non-2xx status. Without this, a missing
- * user would show "Request failed with status code 404" instead of the
- * friendly message our backend already wrote.
+ * GET a path from our Flask backend and return its envelope
+ * { ok, status, data, error, rate_limit }. On failure, throws an Error
+ * carrying .status and .rateLimit.
  */
-export async function fetchUser(username) {
+async function getEnvelope(path) {
   let response;
   try {
-    response = await client.get(`/users/${encodeURIComponent(username)}`);
+    response = await client.get(path);
   } catch (e) {
     // HTTP errors carry our backend's message in e.response.data.
     const body = e.response?.data;
@@ -38,4 +34,13 @@ export async function fetchUser(username) {
     throw new Error('Unexpected response from the server.');
   }
   return data;
+}
+
+// encodeURIComponent: never put raw user input into a URL path.
+export function fetchUser(username) {
+  return getEnvelope(`/users/${encodeURIComponent(username)}`);
+}
+
+export function fetchRepos(username) {
+  return getEnvelope(`/users/${encodeURIComponent(username)}/repos`);
 }

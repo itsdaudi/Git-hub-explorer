@@ -53,3 +53,29 @@ export function normalizeUrl(value) {
     return null; // not a valid URL at all
   }
 }
+
+/**
+ * "2026-12-08T10:00:00Z" -> "3 days ago". Returns null if missing or invalid.
+ * Intl.RelativeTimeFormat is built into the browser and handles the wording.
+ */
+export function formatRelativeTime(iso) {
+  if (!iso) return null;
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return null;
+
+  const seconds = (then - Date.now()) / 1000; // negative = in the past
+  const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+  const units = [
+    ['year', 31536000],
+    ['month', 2592000],
+    ['day', 86400],
+    ['hour', 3600],
+    ['minute', 60],
+  ];
+  for (const [unit, size] of units) {
+    if (Math.abs(seconds) >= size) {
+      return rtf.format(Math.trunc(seconds / size), unit);
+    }
+  }
+  return 'just now';
+}
