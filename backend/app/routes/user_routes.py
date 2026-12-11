@@ -1,6 +1,6 @@
 import re
 from flask import Blueprint, jsonify
-from app.services.github_service import get_user, get_user_repos
+from app.services.github_service import get_user, get_user_repos,get_readme
 
 user_bp = Blueprint("user", __name__, url_prefix="/api")
 
@@ -9,6 +9,30 @@ user_bp = Blueprint("user", __name__, url_prefix="/api")
 # Why validate at all: Flask URL-decodes %3F -> "?" before this route runs,
 # so an unvalidated username is pasted into an f-string URL and could alter the request.
 USERNAME_RE= re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$")
+
+# GitHub repo names: letters, digits, dot, underscore, hyphen, up to 100 characters.
+REPO_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
+
+
+def _check_repo_path(owner, repo):
+    """
+    Validate the owner and repo parts of a URL.
+    Returns ((owner, repo), None) if valid, or (None, error_response) if not.
+    "." and ".." match the pattern above but must be rejected: they are path
+    segments with special meaning and could change which URL we call on GitHub.
+    """
+    owner, repo = owner.strip(), repo.strip()
+
+    if not USERNAME_RE.match(owner):
+        message = "Invalid repository owner."
+    elif not REPO_NAME_RE.match(repo) or repo in (".", ".."):
+        message = "Invalid repository name."
+    else:
+        return (owner, repo), None
+
+    error = {"ok": False, "status": 400, "data": None,
+             "error": message, "rate_limit": {}}
+    return None, (jsonify(error), 400)
 def _check_username(username):
     """
     Validate a username from the URL.
@@ -45,4 +69,14 @@ def user_repos(username):
         return error
 
     result = get_user_repos(username)
+    return jsonify(result), result["status"]
+
+
+@user_bp.get("/repos/<owner>/<repo>/readme")
+def repo_readme(owner, repo):
+    parts, error = _check_repo_path(owner, repo)
+    if error:
+        return error
+
+    result = get_readme(*parts)                 # parts is the (owner, repo) pair
     return jsonify(result), result["status"]
