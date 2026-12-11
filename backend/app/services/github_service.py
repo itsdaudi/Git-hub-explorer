@@ -226,3 +226,48 @@ def get_readme(owner: str, repo: str) -> dict:
         },
         "error": None, "rate_limit": rate_limit,
     }
+
+def search_users(query: str) -> dict:
+    """
+    Autocomplete: GET /search/users. Returns data = { users: [{login, avatar_url}] }.
+    GitHub's search API has its own small quota (about 30/minute), separate from the
+    main 5,000/hour, and its rate-limit headers describe THAT bucket. We return an
+    empty rate_limit on purpose so the frontend's quota badge keeps showing the
+    main limit.
+    """
+    url = f"{current_app.config['GITHUB_API_BASE']}/search/users"
+    try:
+        resp = requests.get(
+            url,
+            headers=_headers(),
+            # requests encodes the params safely. "in:login" restricts matching
+            # to usernames, so a hit on someone's bio doesn't count.
+            params={"q": f"{query} in:login", "per_page": 5},
+            timeout=current_app.config["REQUEST_TIMEOUT"],
+        )
+    except requests.Timeout:
+        return _fail(504, "Suggestions timed out.")
+    except requests.RequestException:
+        return _fail(502, "Could not load suggestions.")
+
+    if resp.status_code in (403, 429):
+        # Search quota (or a secondary limit) used up. The UI just stops suggesting.
+        return _fail(429, "Suggestions are temporarily unavailable. Try again in a moment.")
+    if resp.status_code == 401:
+        return _fail(502, "GitHub authentication failed (check server token).")
+    if not resp.ok:
+        return _fail(502, "Could not load suggestions.")
+
+    body = resp.json()
+    items = body.get("items") if isinstance(body, dict) else None
+    if not isinstance(items, list):
+        return _fail(502, "Unexpected response from GitHub.")
+
+    # Keep only what the dropdown needs.
+    users = [
+        {"login": i.get("login"), "avatar_url": i.get("avatar_url")}
+        for i in items
+        if isinstance(i, dict) and i.get("login")
+    ]
+    return {"ok": True, "status": 200, "data": {"users": users},
+            "error": None, "rate_limit": {}}

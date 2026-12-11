@@ -1,6 +1,6 @@
 import re
-from flask import Blueprint, jsonify
-from app.services.github_service import get_user, get_user_repos,get_readme
+from flask import Blueprint, jsonify, request
+from app.services.github_service import get_user, get_user_repos,get_readme,search_users
 
 user_bp = Blueprint("user", __name__, url_prefix="/api")
 
@@ -13,6 +13,9 @@ USERNAME_RE= re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$")
 # GitHub repo names: letters, digits, dot, underscore, hyphen, up to 100 characters.
 REPO_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
 
+# Autocomplete input: 3-39 letters, digits or hyphens. No spaces or colons,
+# so nobody can smuggle GitHub search qualifiers such as "in:email" into the query.
+SUGGEST_RE = re.compile(r"^[A-Za-z0-9-]{3,39}$")
 
 def _check_repo_path(owner, repo):
     """
@@ -79,4 +82,15 @@ def repo_readme(owner, repo):
         return error
 
     result = get_readme(*parts)                 # parts is the (owner, repo) pair
+    return jsonify(result), result["status"]
+
+@user_bp.get("/search/users")
+def suggest_users():
+    q = request.args.get("q", "").strip()
+    if not SUGGEST_RE.match(q):
+        error = {"ok": False, "status": 400, "data": None,
+                 "error": "Type at least 3 letters or numbers.", "rate_limit": {}}
+        return jsonify(error), 400
+
+    result = search_users(q)
     return jsonify(result), result["status"]
