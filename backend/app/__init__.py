@@ -2,6 +2,7 @@ from flask import Flask, jsonify
 from flask_cors import CORS
 from werkzeug.exceptions import HTTPException 
 from app.routes.user_routes import user_bp       # user endpoints blueprint# Flask's own 4xx/5xx class
+from app.utils.http_headers import add_response_headers
 from config import Config
 
 
@@ -15,6 +16,7 @@ def create_app():
                                      "methods": ["GET", "Options"],
                                      "allow_headers": ["Content-Type", "X-GitHub-Token"]}})
     app.register_blueprint(user_bp)
+    app.after_request(add_response_headers)  # cache + security headers on every reply
 
     # Health route — the Phase 2 smoke test.
     @app.get("/api/health")
