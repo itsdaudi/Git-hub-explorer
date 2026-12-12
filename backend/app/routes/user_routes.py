@@ -1,6 +1,6 @@
 import re
 from flask import Blueprint, jsonify, request,g
-from app.services.github_service import get_user, get_user_repos,get_readme,search_users
+from app.services.github_service import get_user, get_user_repos,get_readme,search_users, get_rate_limit
 
 user_bp = Blueprint("user", __name__, url_prefix="/api")
 
@@ -124,4 +124,10 @@ def suggest_users():
         return jsonify(error), 400
 
     result = search_users(q)
+    return jsonify(result), result["status"]
+
+@user_bp.get("/rate-limit")
+def rate_limit_status():
+    # The before_request hook has already validated any X-GitHub-Token header.
+    result = get_rate_limit()
     return jsonify(result), result["status"]

@@ -34,3 +34,15 @@ export function updateRateLimit(raw) {
   current = next; // a NEW object, which is how React notices the change
   listeners.forEach((listener) => listener());
 }
+
+/**
+ * Replace the snapshot unconditionally. Used when the token in use changes: a
+ * different token means a different quota, so the "remaining only goes down"
+ * rule in updateRateLimit must not apply.
+ */
+export function setRateLimit(raw) {
+  const next = parseRateLimit(raw);
+  if (!next) return;
+  current = next;
+  listeners.forEach((listener) => listener());
+}
