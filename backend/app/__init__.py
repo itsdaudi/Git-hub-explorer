@@ -11,7 +11,9 @@ def create_app():
 
     # CORS restricted to the frontend origin only.
     # Dev runs frontend on :5173 and backend on :5000 — different origins.
-    CORS(app, resources={r"/api/*": {"origins": app.config["FRONTEND_ORIGIN"]}})
+    CORS(app, resources={r"/api/*": {"origins": app.config["FRONTEND_ORIGIN"],
+                                     "methods": ["GET", "Options"],
+                                     "allow_headers": ["Content-Type", "X-GitHub-Token"]}})
     app.register_blueprint(user_bp)
 
     # Health route — the Phase 2 smoke test.

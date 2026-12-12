@@ -1,5 +1,5 @@
 import re
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request,g
 from app.services.github_service import get_user, get_user_repos,get_readme,search_users
 
 user_bp = Blueprint("user", __name__, url_prefix="/api")
@@ -16,6 +16,11 @@ REPO_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
 # Autocomplete input: 3-39 letters, digits or hyphens. No spaces or colons,
 # so nobody can smuggle GitHub search qualifiers such as "in:email" into the query.
 SUGGEST_RE = re.compile(r"^[A-Za-z0-9-]{3,39}$")
+
+# GitHub token formats: classic "ghp_" + 36 letters/digits, or fine-grained
+# "github_pat_" + letters/digits/underscores. Length is bounded on purpose.
+# No whitespace is possible, which also blocks header-injection tricks.
+TOKEN_RE = re.compile(r"(?:ghp_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{20,255})")
 
 def _check_repo_path(owner, repo):
     """
@@ -53,6 +58,32 @@ def _check_username(username):
     error = {"ok": False, "status": 400, "data": None,
              "error": message, "rate_limit": {}}
     return None, (jsonify(error), 400)
+
+@user_bp.before_request
+def load_visitor_token():
+    """
+    Runs before every route in this blueprint. If the visitor sent their own
+    GitHub token, validate it and keep it on flask.g, which exists for ONE
+    request only and is discarded afterwards. The token is never stored,
+    never logged, and never echoed back in a response.
+    """
+    if request.method == "OPTIONS":      # preflight checks carry no token
+        return None
+
+    raw = request.headers.get("X-GitHub-Token")
+    if raw is None:
+        return None                      # no token: the server's token is used
+
+    token = raw.strip()
+    # fullmatch (not match): the WHOLE value must fit the pattern. Plain match
+    # with "$" would also accept a trailing newline.
+    if not TOKEN_RE.fullmatch(token):
+        error = {"ok": False, "status": 400, "data": None,
+                 "error": "That doesn't look like a valid GitHub token.", "rate_limit": {}}
+        return jsonify(error), 400       # note: the message does not repeat the token
+
+    g.github_token = token
+    return None
 
 
 @user_bp.get("/users/<username>")

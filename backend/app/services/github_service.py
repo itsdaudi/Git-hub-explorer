@@ -1,6 +1,6 @@
 import requests
 import base64
-from flask import current_app
+from flask import current_app, g
 
 
 def _headers() -> dict:
@@ -12,7 +12,7 @@ def _headers() -> dict:
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
     }
-    token = current_app.config["GITHUB_TOKEN"]
+    token = g.get("github_token") or current_app.config["GITHUB_TOKEN"]
     if token:                                   # unauthenticated is still valid (60/hr)
         headers["Authorization"] = f"Bearer {token}"
     return headers
@@ -28,6 +28,17 @@ def _fail(status: int, message: str, rate_limit: dict | None = None) -> dict:
         "ok": False, "status": status, "data": None,
         "error": message, "rate_limit": rate_limit or {},
     }
+
+def _auth_failed(rate_limit: dict | None = None) -> dict:
+    """
+    GitHub answered 401 (bad credentials). Whose token was it?
+    A visitor's own token: tell them, so they can fix or remove it.
+    The server's token: a deployment problem the visitor can't fix, so the
+    wording stays generic. The frontend shows fixed text for this case anyway.
+    """
+    if g.get("github_token"):
+        return _fail(401, "GitHub rejected your token. It may be expired or revoked.", rate_limit)
+    return _fail(502, "GitHub authentication failed (check server token).", rate_limit)
 
 
 def get_user(username: str) -> dict:
@@ -61,7 +72,7 @@ def get_user(username: str) -> dict:
         return _fail(429, "GitHub rate limit exceeded.", rate_limit)
     if resp.status_code == 401:
         # Our token was rejected — a server-side problem, not the user's.
-        return _fail(502, "GitHub authentication failed (check server token).", rate_limit)
+        return _auth_failed(rate_limit)
     if not resp.ok:
         return _fail(resp.status_code, "GitHub API error.", rate_limit)
 
@@ -90,7 +101,7 @@ def _error_from_response(resp, rate_limit: dict, not_found_message: str) -> dict
     if resp.status_code == 403 and rate_limit["remaining"] == "0":
         return _fail(429, "GitHub rate limit exceeded.", rate_limit)
     if resp.status_code == 401:
-        return _fail(502, "GitHub authentication failed (check server token).", rate_limit)
+        return _auth_failed(rate_limit)
     return _fail(resp.status_code, "GitHub API error.", rate_limit)
 
 
@@ -254,7 +265,7 @@ def search_users(query: str) -> dict:
         # Search quota (or a secondary limit) used up. The UI just stops suggesting.
         return _fail(429, "Suggestions are temporarily unavailable. Try again in a moment.")
     if resp.status_code == 401:
-        return _fail(502, "GitHub authentication failed (check server token).")
+        return _auth_failed()
     if not resp.ok:
         return _fail(502, "Could not load suggestions.")
 
