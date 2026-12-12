@@ -282,3 +282,48 @@ def search_users(query: str) -> dict:
     ]
     return {"ok": True, "status": 200, "data": {"users": users},
             "error": None, "rate_limit": {}}
+
+def get_rate_limit() -> dict:
+    """
+    Report the quota of whichever token this request would use (the visitor's own
+    if they sent one, otherwise the server's). GitHub's /rate_limit endpoint does
+    NOT count against the quota, so it is safe to call to verify a token.
+    data.using_own_token tells the UI which one answered.
+    """
+    url = f"{current_app.config['GITHUB_API_BASE']}/rate_limit"
+    try:
+        resp = requests.get(
+            url,
+            headers=_headers(),
+            timeout=current_app.config["REQUEST_TIMEOUT"],
+        )
+    except requests.Timeout:
+        return _fail(504, "GitHub request timed out. Please try again.")
+    except requests.RequestException:
+        # The exception text is not echoed back on purpose: this endpoint is the
+        # one that handles visitor tokens, so it stays strict about what it returns.
+        return _fail(502, "Could not reach GitHub.")
+
+    if resp.status_code == 401:
+        return _auth_failed()
+    if not resp.ok:
+        return _fail(resp.status_code, "GitHub API error.")
+
+    # Validate the shape before trusting it, as with every GitHub response.
+    body = resp.json()
+    resources = body.get("resources") if isinstance(body, dict) else None
+    core = resources.get("core") if isinstance(resources, dict) else None
+    if not isinstance(core, dict) or not all(k in core for k in ("limit", "remaining", "reset")):
+        return _fail(502, "Unexpected response from GitHub.")
+
+    return {
+        "ok": True, "status": 200,
+        "data": {"using_own_token": bool(g.get("github_token"))},
+        "error": None,
+        # Same shape as every other response, so the quota badge can use it directly.
+        "rate_limit": {
+            "limit": str(core["limit"]),
+            "remaining": str(core["remaining"]),
+            "reset": str(core["reset"]),
+        },
+    }
