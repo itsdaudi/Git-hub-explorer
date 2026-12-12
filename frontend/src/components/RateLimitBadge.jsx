@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Gauge } from 'lucide-react';
 import useRateLimit from '../hooks/useRateLimit';
+import useOwnToken from '../hooks/useOwnToken';
 import { getRateLevel, formatCountdown } from '../utils/rateLimit';
 import { formatNumber } from '../utils/format';
 
@@ -12,7 +13,9 @@ const COLOR = {
 };
 
 export default function RateLimitBadge() {
+  // All hooks first, before the early return below.
   const rateLimit = useRateLimit();
+  const ownToken = useOwnToken(); // true while the visitor has saved their own token
 
   // `now` ticks every 10 seconds so the countdown stays current.
   const [now, setNow] = useState(() => Date.now());
@@ -36,7 +39,8 @@ export default function RateLimitBadge() {
         <span>GitHub API limit has refreshed</span>
       ) : (
         <span>
-          GitHub API: {formatNumber(rateLimit.remaining)} / {formatNumber(rateLimit.limit)} left
+          GitHub API{ownToken ? ' (your token)' : ''}: {formatNumber(rateLimit.remaining)} /{' '}
+          {formatNumber(rateLimit.limit)} left
           {level === 'low' && ' (running low)'}
           {level === 'empty' && ' (limit reached)'}
           {' · '}resets in {formatCountdown(msLeft)}

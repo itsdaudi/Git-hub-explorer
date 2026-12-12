@@ -7,6 +7,7 @@ import ProfileMeta from './components/ProfileMeta';
 import ProfileSkeleton from './components/ProfileSkeleton';
 import RepoList from './components/RepoList';
 import RateLimitBadge from './components/RateLimitBadge';
+import TokenSettings from './components/TokenSettings';
 import ErrorBoundary from './components/ErrorBoundary';
 import ErrorMessage from './components/ErrorMessage';
 import useSearchHistory from './hooks/useSearchHistory';
@@ -57,6 +58,10 @@ export default function App() {
       </div>
 
       <RateLimitBadge />
+
+      <div className="mt-3 flex justify-center">
+        <TokenSettings />
+      </div>
 
       <div className="mx-auto mt-8 max-w-3xl">
         {/* Empty state: shown until the first search. */}
