@@ -41,6 +41,20 @@ def _auth_failed(rate_limit: dict | None = None) -> dict:
     return _fail(502, "GitHub authentication failed (check server token).", rate_limit)
 
 
+def _json(resp):
+    """Parse a GitHub response body as JSON, or return None if it isn't valid JSON."""
+    try:
+        return resp.json()
+    except ValueError:  # requests' JSONDecodeError is a ValueError
+        return None
+
+
+def _network_error(e, rate_limit: dict | None = None) -> dict:
+    """Log the real cause on the server; send the visitor a generic message."""
+    current_app.logger.warning("GitHub request failed: %s", e)
+    return _fail(502, "Could not reach GitHub.", rate_limit)
+
+
 def get_user(username: str) -> dict:
     """
     Fetch a GitHub user profile via GET /users/{username}.
@@ -56,7 +70,7 @@ def get_user(username: str) -> dict:
     except requests.Timeout:
         return _fail(504, "GitHub request timed out. Please try again.")
     except requests.RequestException as e:
-        return _fail(502, f"Network error: {e}")
+        return _network_error(e)
 
     # Capture rate-limit headers on EVERY response — powers FEAT12 later.
     rate_limit = {
@@ -76,7 +90,12 @@ def get_user(username: str) -> dict:
     if not resp.ok:
         return _fail(resp.status_code, "GitHub API error.", rate_limit)
 
-    return {"ok": True, "status": 200, "data": resp.json(),
+    # Validate the shape before trusting it: a profile is an object with a login.
+    body = _json(resp)
+    if not isinstance(body, dict) or not isinstance(body.get("login"), str):
+        return _fail(502, "Unexpected response from GitHub.", rate_limit)
+
+    return {"ok": True, "status": 200, "data": body,
             "error": None, "rate_limit": rate_limit}
 
 # GitHub returns at most 100 repos per page. We stop after 10 pages (1,000 repos)
@@ -155,14 +174,14 @@ def get_user_repos(username: str) -> dict:
         except requests.Timeout:
             return _fail(504, "GitHub request timed out. Please try again.", rate_limit)
         except requests.RequestException as e:
-            return _fail(502, f"Network error: {e}", rate_limit)
+            return _network_error(e, rate_limit)
 
         rate_limit = _rate_limit(resp)
 
         if not resp.ok:
             return _error_from_response(resp, rate_limit, f"User '{username}' not found.")
 
-        batch = resp.json()
+        batch = _json(resp)
         if not isinstance(batch, list):               # validate: we expect a list of repos
             return _fail(502, "Unexpected response from GitHub.", rate_limit)
 
@@ -201,7 +220,7 @@ def get_readme(owner: str, repo: str) -> dict:
     except requests.Timeout:
         return _fail(504, "GitHub request timed out. Please try again.")
     except requests.RequestException as e:
-        return _fail(502, f"Network error: {e}")
+        return _network_error(e)
 
     rate_limit = _rate_limit(resp)
 
@@ -210,7 +229,7 @@ def get_readme(owner: str, repo: str) -> dict:
         return _error_from_response(resp, rate_limit, "This repository has no README.")
 
     # Validate the shape before trusting it, as with every GitHub response.
-    body = resp.json()
+    body = _json(resp)
     if (
         not isinstance(body, dict)
         or body.get("encoding") != "base64"
@@ -269,7 +288,7 @@ def search_users(query: str) -> dict:
     if not resp.ok:
         return _fail(502, "Could not load suggestions.")
 
-    body = resp.json()
+    body = _json(resp)
     items = body.get("items") if isinstance(body, dict) else None
     if not isinstance(items, list):
         return _fail(502, "Unexpected response from GitHub.")
@@ -310,7 +329,7 @@ def get_rate_limit() -> dict:
         return _fail(resp.status_code, "GitHub API error.")
 
     # Validate the shape before trusting it, as with every GitHub response.
-    body = resp.json()
+    body = _json(resp)
     resources = body.get("resources") if isinstance(body, dict) else None
     core = resources.get("core") if isinstance(resources, dict) else None
     if not isinstance(core, dict) or not all(k in core for k in ("limit", "remaining", "reset")):
