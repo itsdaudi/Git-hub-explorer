@@ -4,8 +4,9 @@ import { describeError } from '../utils/errors';
  * Friendly error panel.
  * @param {Error} error             an Error from api.js (has .status and .rateLimit)
  * @param {() => void} [onRetry]    if given, a "Try again" button shows for retryable errors
+ * @param {boolean} [isRetrying]    true while a retry is in flight (disables the button)
  */
-export default function ErrorMessage({ error, onRetry }) {
+export default function ErrorMessage({ error, onRetry, isRetrying = false }) {
   const { title, hint, retryable } = describeError(error);
 
   return (
@@ -21,9 +22,10 @@ export default function ErrorMessage({ error, onRetry }) {
         <button
           type="button"
           onClick={onRetry}
-          className="mt-3 rounded-lg border border-red-400 px-3 py-1.5 text-sm font-medium transition hover:bg-red-100 dark:border-red-800 dark:hover:bg-red-900"
+          disabled={isRetrying}
+          className="mt-3 rounded-lg border border-red-400 px-3 py-1.5 text-sm font-medium transition hover:bg-red-100 disabled:opacity-50 dark:border-red-800 dark:hover:bg-red-900"
         >
-          Try again
+          {isRetrying ? 'Retrying…' : 'Try again'}
         </button>
       )}
     </div>
