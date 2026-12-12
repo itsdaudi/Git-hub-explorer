@@ -25,6 +25,13 @@ export function describeError(error) {
       retryable: false,
     };
   }
+    if (status === 401) {
+    return {
+      title: 'GitHub rejected your token',
+      hint: 'It may be expired or revoked. Open "Use your own GitHub token" to replace or remove it.',
+      retryable: false,
+    };
+  }
 
   if (status === 429) {
     const limit = parseRateLimit(error?.rateLimit);

@@ -1,5 +1,9 @@
 import axios from 'axios';
 import { updateRateLimit } from './rateLimitStore';
+import { getToken } from './tokenStore';
+import { canSendToken } from '../utils/token';
+
+const TOKEN_HEADER = 'X-GitHub-Token';
 
 // One axios instance for every backend call.
 // baseURL comes from frontend/.env (only VITE_* variables reach the browser).
@@ -8,15 +12,29 @@ const client = axios.create({
   timeout: 15000, // give up after 15 seconds
 });
 
+// Runs before every request leaves the browser.
+client.interceptors.request.use((config) => {
+  // An explicit header (used to test a candidate token) wins; otherwise use the saved one.
+  if (!config.headers.has(TOKEN_HEADER)) {
+    const saved = getToken();
+    if (saved) config.headers.set(TOKEN_HEADER, saved);
+  }
+  // Safety net: never send a token over a connection that doesn't protect it.
+  if (config.headers.has(TOKEN_HEADER) && !canSendToken(config.baseURL)) {
+    config.headers.delete(TOKEN_HEADER);
+  }
+  return config;
+});
+
 /**
  * GET a path from our Flask backend and return its envelope
  * { ok, status, data, error, rate_limit }. On failure, throws an Error
  * carrying .status and .rateLimit.
  */
-async function getEnvelope(path) {
+async function getEnvelope(path, config) {
   let response;
   try {
-    response = await client.get(path);
+    response = await client.get(path, config);
   } catch (e) {
     // HTTP errors carry our backend's message in e.response.data.
     const body = e.response?.data;
@@ -56,4 +74,16 @@ export function fetchReadme(owner, repo) {
 
 export function fetchSuggestions(query) {
   return getEnvelope(`/search/users?q=${encodeURIComponent(query)}`);
+}
+
+/**
+ * Free check of a token's quota (GitHub does not count this call).
+ * Pass a candidate token to test it WITHOUT saving it; pass nothing to check
+ * whichever token is currently in use.
+ */
+export function fetchRateLimit(candidateToken) {
+  return getEnvelope(
+    '/rate-limit',
+    candidateToken ? { headers: { [TOKEN_HEADER]: candidateToken } } : undefined
+  );
 }
