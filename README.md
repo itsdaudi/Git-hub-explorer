@@ -69,7 +69,7 @@ cd backend
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt
-cp ../.env.example .env        # then put your token in backend/.env
+cp ../.env.example .env        # then edit backend/.env (NOT .env.example) and put your token there
 python run.py                  # http://127.0.0.1:5000
 ```
 
