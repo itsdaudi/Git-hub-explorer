@@ -7,15 +7,23 @@ import { fetchReadme } from '../services/api';
 import { resolveReadmeUrl } from '../utils/markdown';
 import { formatNumber, formatRelativeTime } from '../utils/format';
 
-// Override how a few elements render. `_node` is passed by react-markdown; we ignore it.
+// react-markdown passes a `node` prop to every override; it must not reach the DOM
+// element, so this helper copies the props without it.
+function withoutNode(props) {
+  const clean = { ...props };
+  delete clean.node;
+  return clean;
+}
+
+// Override how a few elements render.
 const markdownComponents = {
   // README links open in a new tab, and can't reach back into our page.
-  a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />,
-  img: ({ node: _node, ...props }) => <img {...props} loading="lazy" />,
+  a: (props) => <a {...withoutNode(props)} target="_blank" rel="noopener noreferrer" />,
+  img: (props) => <img {...withoutNode(props)} loading="lazy" />,
   // Wide tables scroll inside their own box instead of widening the modal.
-  table: ({ node: _node, ...props }) => (
+  table: (props) => (
     <div className="overflow-x-auto">
-      <table {...props} />
+      <table {...withoutNode(props)} />
     </div>
   ),
 };

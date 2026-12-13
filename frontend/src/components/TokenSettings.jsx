@@ -85,7 +85,7 @@ export default function TokenSettings() {
   }
 
   return (
-    <details className="w-full max-w-xl rounded-xl border border-slate-200 bg-white p-4 text-sm dark:border-slate-800 dark:bg-slate-900">
+    <details className="w-full min-w-0 max-w-xl break-words rounded-xl border border-slate-200 bg-white p-4 text-sm dark:border-slate-800 dark:bg-slate-900">
       <summary className="cursor-pointer font-medium text-slate-700 dark:text-slate-200">
         Use your own GitHub token (optional)
         {hasOwnToken && (
@@ -111,7 +111,7 @@ export default function TokenSettings() {
               href="https://github.com/settings/personal-access-tokens/new"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-indigo-600 hover:underline dark:text-indigo-400"
+              className="break-all text-indigo-600 hover:underline dark:text-indigo-400"
             >
               github.com/settings/personal-access-tokens/new
             </a>
