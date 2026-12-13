@@ -1,101 +1,113 @@
-# React + Vite
-
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
-
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) 
-in your project.
-
 # GitHub Explorer
 
-Search any public GitHub user and explore their profile and repositories.
-
+Search any public GitHub username and explore their profile, repositories and READMEs.
 React + Vite frontend, Flask backend proxy, GitHub REST API v3.
+
+**Live demo:** _coming soon (deployment on Vercel)_
+
+## Features
+
+- Username search with debounced autocomplete and recent-search history
+- Profile header, account statistics, contact and account metadata
+- Public repository list with sorting (stars, forks, updated, name), keyword and language filters, fork toggle and pagination
+- Repository detail modal with license, issues, topics, clone URL and a safely rendered Markdown README
+- GitHub API quota indicator with reset countdown
+- Friendly empty, error and retry states, plus error boundaries so one broken section never blanks the page
+- Optional personal GitHub token for a separate rate limit (kept in memory only)
 
 ## Architecture
 
 ```
-Browser (React/Vite :5173)  ->  Flask proxy (:5000)  ->  GitHub REST API v3
+Browser (React/Vite)  ->  Flask API proxy  ->  GitHub REST API v3
+   no secrets             holds GITHUB_TOKEN      public data
 ```
 
-The Flask proxy holds `GITHUB_TOKEN` server-side. The browser never sees the
-token and never calls `api.github.com` directly.
+The browser never talks to GitHub directly. Flask validates input, attaches the server token,
+applies timeouts, slims and validates GitHub's responses, and returns one consistent JSON shape:
+`{ ok, status, data, error, rate_limit }`.
 
-## Stack
+Design decisions:
 
-- Frontend: React, Vite, Tailwind CSS v4, TanStack Query, React Router, Lucide React
-- Backend: Python 3.10+, Flask, flask-cors, requests, python-dotenv
-- External: GitHub REST API v3
+- GitHub cannot sort a user's repos by stars or forks, so Flask fetches all pages (capped at 1,000 repos)
+  and the browser sorts, filters and paginates in memory. Instant, and always correct.
+- The GitHub token never leaves the server. A visitor's own token is sent per request in the
+  `X-GitHub-Token` header, used for that request only, and never stored or logged. In the browser it
+  lives in memory only (not localStorage), so a refresh clears it.
+- Public lookups are sent with `Cache-Control: public, s-maxage=300, stale-while-revalidate=600`.
+  Anything made with a visitor's token, and every error, is `private, no-store` or `no-store`.
+- README Markdown is rendered with react-markdown, which does not execute raw HTML; unsafe link
+  protocols are blocked and relative links are rewritten to GitHub.
 
-## Layout
+## Project structure
 
 ```
-github-explorer/
-├── frontend/              React app
-│   └── src/
-│       ├── components/    reusable UI (SearchBar, ...)
-│       ├── services/      api.js, the only code that calls the backend
-│       └── ...
-├── backend/
-│   ├── app/
-│   │   ├── routes/        Flask blueprints
-│   │   ├── services/      github_service.py, the only code that calls GitHub
-│   │   └── __init__.py    create_app() factory
-│   ├── config.py          environment variables in one place
-│   ├── run.py             dev entry point (127.0.0.1:5000)
-│   └── requirements.txt
-├── .env.example           template, safe to commit
-└── .gitignore
+backend/   Flask API (app/routes, app/services, app/utils, config.py, index.py, tests/)
+frontend/  React app (src/components, hooks, services, utils)
+.env.example
 ```
 
-## Setup
+## API
 
-### 1. GitHub token
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/health` | Health check |
+| `GET /api/users/<username>` | Profile |
+| `GET /api/users/<username>/repos` | All public repos (slimmed) |
+| `GET /api/repos/<owner>/<repo>/readme` | Decoded README text |
+| `GET /api/search/users?q=` | Autocomplete suggestions |
+| `GET /api/rate-limit` | Free quota check for the token in use |
 
-Create a fine-grained personal access token with "Public repositories
-(read-only)" access: https://github.com/settings/personal-access-tokens/new
+## Run locally
 
-### 2. Backend
+Requirements: Python 3.12+, Node 20.19+ (or 22.12+).
 
-```bash
+1. Create a fine-grained GitHub token with "Public repositories (read-only)" access.
+2. Backend:
+
+```
 cd backend
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
-cp ../.env.example .env        # then edit .env and add your GITHUB_TOKEN
+pip install -r requirements-dev.txt
+cp ../.env.example .env        # then put your token in backend/.env
 python run.py                  # http://127.0.0.1:5000
 ```
 
-Smoke tests:
+3. Frontend:
 
-```bash
-curl -i http://localhost:5000/api/health
-curl -i http://localhost:5000/api/users/octocat
-curl -i http://localhost:5000/api/users/thisuserdoesnotexist12345xyz   # 404
-curl -i "http://localhost:5000/api/users/bad%3Fname"                   # 400
 ```
-
-### 3. Frontend
-
-```bash
 cd frontend
 npm install
 echo "VITE_API_BASE_URL=http://localhost:5000/api" > .env
 npm run dev                    # http://localhost:5173
 ```
 
+### Environment variables
+
+| Variable | Where | Purpose |
+|---|---|---|
+| `GITHUB_TOKEN` | backend | Server-side GitHub token (never sent to the browser) |
+| `FRONTEND_ORIGIN` | backend | The one origin allowed by CORS |
+| `REQUEST_TIMEOUT` | backend | Seconds before a GitHub call times out (default 10) |
+| `VITE_API_BASE_URL` | frontend | Backend API URL (build-time) |
+
+## Tests
+
+```
+cd backend && pytest        # API behaviour with GitHub mocked: failures, validation, headers, tokens
+cd frontend && npm test     # sort, filter, pagination, formatting, history, errors, token rules, README safety
+```
+
 ## Security notes
 
-- `.env` files are gitignored. Never commit a real token.
-- Only `VITE_*` variables reach the browser. Never put a token in one.
-- Usernames are validated on the server before any GitHub request is made.
+- Real secrets live only in `backend/.env` (gitignored). `.env.example` holds placeholders.
+- Usernames, repo names, search text and tokens are validated on the server before any GitHub call.
+- CORS allows only the configured frontend origin and only the headers the app needs.
+- Responses carry `nosniff` and `no-referrer` headers.
+
+## Known limitations
+
+- Accounts with more than 1,000 public repositories show the first 1,000 (the UI says so).
+- READMEs longer than 100,000 characters are truncated (the UI says so).
+- Dark mode follows the system setting; there is no manual toggle yet.
+- Single-page app: searches do not have shareable URLs yet.
